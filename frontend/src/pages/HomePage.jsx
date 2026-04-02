@@ -34,14 +34,44 @@ function HomePage() {
     return campaigns;
   }, [campaigns, filter]);
 
+  const totalDonatedEth = useMemo(
+    () =>
+      events
+        .filter((event) => event.type === "DonationReceived")
+        .reduce((total, event) => total + Number(event.amountEth || 0), 0)
+        .toFixed(3),
+    [events]
+  );
+
+  const activeCampaignCount = useMemo(
+    () => campaigns.filter((campaign) => campaign.isActive).length,
+    [campaigns]
+  );
+
   return (
     <section>
       <div className="hero">
+        <span className="hero-chip">Community-led emergency relief</span>
         <h1>PralayTrata Disaster Relief Platform</h1>
         <p>
-          Transparent on-chain disaster aid where every donation and withdrawal is publicly auditable.
+          Transparent, verifiable disaster aid where every rupee donated and every withdrawal is visible on-chain.
         </p>
       </div>
+
+      <section className="stats-grid">
+        <article className="stat-card">
+          <h4>Total Donations</h4>
+          <p>{totalDonatedEth} ETH</p>
+        </article>
+        <article className="stat-card">
+          <h4>Active Campaigns</h4>
+          <p>{activeCampaignCount}</p>
+        </article>
+        <article className="stat-card">
+          <h4>Transaction History</h4>
+          <p>{events.length}</p>
+        </article>
+      </section>
 
       {error ? <div className="alert error-alert">{error}</div> : null}
 
@@ -55,7 +85,7 @@ function HomePage() {
       </div>
 
       {loading ? (
-        <p>Loading campaigns...</p>
+        <div className="spinner" aria-label="Loading campaigns" />
       ) : (
         <div className="campaign-grid">
           {visibleCampaigns.length === 0 ? <p>No campaigns found.</p> : null}
@@ -65,7 +95,7 @@ function HomePage() {
         </div>
       )}
 
-      <TransactionLog rows={events} />
+      <TransactionLog rows={events} loading={loading} onRefresh={loadData} />
     </section>
   );
 }

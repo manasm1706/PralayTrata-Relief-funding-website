@@ -1,78 +1,40 @@
-import { useEffect, useMemo, useState } from "react";
+import { useState } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import Navbar from "./components/Navbar";
+import Login from "./components/Login";
+import ProtectedRoute from "./components/ProtectedRoute";
+import AdminPanel from "./components/AdminPanel";
+import OrganizationDashboard from "./components/OrganizationDashboard";
 import HomePage from "./pages/HomePage";
 import CreateCampaignPage from "./pages/CreateCampaignPage";
 import CampaignDetailsPage from "./pages/CampaignDetailsPage";
 import DonorDashboardPage from "./pages/DonorDashboardPage";
-import AdminPanelPage from "./pages/AdminPanelPage";
-import { connectWallet, getAdminAddress, getCurrentWallet } from "./services/blockchain";
+import { useAuth } from "./context/AuthContext";
 
 function App() {
-  const [wallet, setWallet] = useState("");
-  const [adminAddress, setAdminAddress] = useState("");
+  const { wallet, role, isApproved, approvalStatus, loading, error } = useAuth();
   const [lastTxHash, setLastTxHash] = useState("");
-  const [error, setError] = useState("");
 
-  const isAdmin = useMemo(
-    () => wallet && adminAddress && wallet.toLowerCase() === adminAddress.toLowerCase(),
-    [wallet, adminAddress]
-  );
-
-  const connect = async () => {
-    try {
-      const account = await connectWallet();
-      setWallet(account);
-      setError("");
-    } catch (err) {
-      setError(err.message || "Unable to connect wallet");
-    }
-  };
-
-  useEffect(() => {
-    const init = async () => {
-      try {
-        const [existingWallet, admin] = await Promise.all([
-          getCurrentWallet(),
-          getAdminAddress()
-        ]);
-
-        if (existingWallet) {
-          setWallet(existingWallet);
-        }
-
-        setAdminAddress(admin);
-      } catch {
-        // Avoid interrupting first render before MetaMask is available.
-      }
-    };
-
-    init();
-  }, []);
-
-  useEffect(() => {
-    if (!window.ethereum) return undefined;
-
-    const handleAccountsChanged = (accounts) => {
-      setWallet(accounts[0] || "");
-    };
-
-    window.ethereum.on("accountsChanged", handleAccountsChanged);
-
-    return () => {
-      window.ethereum.removeListener("accountsChanged", handleAccountsChanged);
-    };
-  }, []);
+  if (loading) {
+    return (
+      <div className="app-shell">
+        <main className="main-content">
+          <div className="spinner" aria-label="Loading authentication" />
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="app-shell">
-      <Navbar
-        wallet={wallet}
-        isAdmin={isAdmin}
-        onConnect={connect}
-      />
+      <Navbar />
       <main className="main-content">
         {error ? <div className="alert error-alert">{error}</div> : null}
+        {wallet && role ? (
+          <div className="alert success-alert">
+            Logged in as {role} | Status: {approvalStatus}
+          </div>
+        ) : null}
         {lastTxHash ? (
           <div className="alert success-alert">
             Last transaction hash: {lastTxHash}
@@ -80,24 +42,53 @@ function App() {
         ) : null}
 
         <Routes>
+          <Route path="/login" element={<Login />} />
           <Route path="/" element={<HomePage wallet={wallet} />} />
           <Route
             path="/create"
-            element={<CreateCampaignPage wallet={wallet} onTransaction={setLastTxHash} />}
+            element={<Navigate to="/create-campaign" replace />}
+          />
+          <Route
+            path="/create-campaign"
+            element={
+              <ProtectedRoute allowedRoles={["ORGANIZATION"]} requireApproved>
+                <CreateCampaignPage wallet={wallet} onTransaction={setLastTxHash} />
+              </ProtectedRoute>
+            }
           />
           <Route
             path="/campaign/:id"
-            element={<CampaignDetailsPage wallet={wallet} onTransaction={setLastTxHash} />}
+            element={
+              <CampaignDetailsPage
+                wallet={wallet}
+                role={role}
+                isApproved={isApproved}
+                onTransaction={setLastTxHash}
+              />
+            }
           />
-          <Route path="/donor" element={<DonorDashboardPage wallet={wallet} />} />
+          <Route
+            path="/organization"
+            element={
+              <ProtectedRoute allowedRoles={["ORGANIZATION"]}>
+                <OrganizationDashboard />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/donor"
+            element={
+              <ProtectedRoute allowedRoles={["DONOR"]}>
+                <DonorDashboardPage wallet={wallet} />
+              </ProtectedRoute>
+            }
+          />
           <Route
             path="/admin"
             element={
-              isAdmin ? (
-                <AdminPanelPage wallet={wallet} onTransaction={setLastTxHash} />
-              ) : (
-                <Navigate to="/" replace />
-              )
+              <ProtectedRoute allowedRoles={["ADMIN"]}>
+                <AdminPanel onTransaction={setLastTxHash} />
+              </ProtectedRoute>
             }
           />
         </Routes>

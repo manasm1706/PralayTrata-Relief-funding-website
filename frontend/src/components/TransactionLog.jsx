@@ -1,56 +1,45 @@
-import { getIpfsGatewayLink, getTxExplorerLink } from "../services/blockchain";
+import { useMemo, useState } from "react";
+import TransactionModal from "./TransactionModal";
+import TransactionRow from "./TransactionRow";
 
-function TransactionLog({ rows }) {
+function TransactionLog({ rows, loading, onRefresh }) {
+  const [selectedRow, setSelectedRow] = useState(null);
+
+  const orderedRows = useMemo(
+    () => [...rows].sort((a, b) => b.blockNumber - a.blockNumber),
+    [rows]
+  );
+
   return (
-    <section className="table-wrap">
-      <h3>On-Chain Transaction Log</h3>
-      <table>
-        <thead>
-          <tr>
-            <th>Type</th>
-            <th>Block</th>
-            <th>Details</th>
-            <th>Transaction</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.length === 0 ? (
-            <tr>
-              <td colSpan="4">No transactions yet.</td>
-            </tr>
-          ) : (
-            rows.map((row, index) => {
-              const txLink = getTxExplorerLink(row.txHash);
-              const proofHash = row.args?.proofHash;
+    <section className="tx-log-wrap">
+      <div className="section-head">
+        <h3>On-Chain Transaction Log</h3>
+        <button className="btn secondary" onClick={onRefresh}>
+          Refresh
+        </button>
+      </div>
 
-              return (
-                <tr key={`${row.txHash}-${index}`}>
-                  <td>{row.type}</td>
-                  <td>{row.blockNumber}</td>
-                  <td>
-                    {proofHash ? (
-                      <a href={getIpfsGatewayLink(proofHash)} target="_blank" rel="noreferrer">
-                        View Proof (IPFS)
-                      </a>
-                    ) : (
-                      JSON.stringify(row.args)
-                    )}
-                  </td>
-                  <td>
-                    {txLink ? (
-                      <a href={txLink} target="_blank" rel="noreferrer">
-                        Open
-                      </a>
-                    ) : (
-                      row.txHash
-                    )}
-                  </td>
-                </tr>
-              );
-            })
-          )}
-        </tbody>
-      </table>
+      {loading ? <div className="spinner" aria-label="Loading transactions" /> : null}
+
+      {!loading && orderedRows.length === 0 ? (
+        <div className="empty-state">No transactions yet.</div>
+      ) : null}
+
+      <div className="tx-list">
+        {orderedRows.map((row, index) => (
+          <TransactionRow
+            key={`${row.txHash}-${index}`}
+            row={row}
+            onOpenDetails={setSelectedRow}
+          />
+        ))}
+      </div>
+
+      <TransactionModal
+        isOpen={Boolean(selectedRow)}
+        row={selectedRow}
+        onClose={() => setSelectedRow(null)}
+      />
     </section>
   );
 }

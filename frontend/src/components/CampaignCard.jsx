@@ -1,14 +1,20 @@
 import { Link } from "react-router-dom";
+import { toShortAddress } from "../services/blockchain";
 
 function CampaignCard({ campaign }) {
   return (
     <article className="campaign-card">
-      <h3>{campaign.title}</h3>
+      <div className="campaign-head">
+        <h3>{campaign.title}</h3>
+        <span className={`badge ${campaign.isActive ? "status-active" : "status-complete"}`}>
+          {campaign.isActive ? "Active" : "Completed"}
+        </span>
+      </div>
       <p>{campaign.description}</p>
 
       <div className="campaign-meta">
-        <span>NGO: {campaign.ngo}</span>
-        <span>Status: {campaign.isActive ? "Active" : "Completed"}</span>
+        <span>NGO: {toShortAddress(campaign.ngo)}</span>
+        <span>Funded: {campaign.progressPercent}%</span>
       </div>
 
       <div className="progress-wrap">

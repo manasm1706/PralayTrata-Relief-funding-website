@@ -25,6 +25,21 @@ const getProvider = () => {
   return new ethers.BrowserProvider(ethereum);
 };
 
+const timestampFormatter = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+  hour12: true
+});
+
+const toReadableTimestamp = (timestamp) =>
+  timestampFormatter
+    .format(new Date(Number(timestamp) * 1000))
+    .replace("am", "AM")
+    .replace("pm", "PM");
+
 const normalizeCampaign = (campaign) => {
   const targetWei = BigInt(campaign.targetAmount.toString());
   const collectedWei = BigInt(campaign.collectedAmount.toString());
@@ -196,6 +211,11 @@ const mapEvent = (eventName, log) => ({
   type: eventName,
   txHash: log.transactionHash,
   blockNumber: log.blockNumber,
+  eventType: eventName,
+  campaignId: log.args?.campaignId ? Number(log.args.campaignId) : null,
+  from: log.args?.donor || log.args?.ngo || log.args?.approvedBy || "",
+  amountWei: log.args?.amount ? BigInt(log.args.amount.toString()) : null,
+  amountEth: log.args?.amount ? ethers.formatEther(log.args.amount) : "",
   args: Object.fromEntries(
     Object.entries(log.args || {})
       .filter(([key]) => Number.isNaN(Number(key)))
@@ -203,7 +223,29 @@ const mapEvent = (eventName, log) => ({
   )
 });
 
+const enrichEventsWithBlockData = async (provider, events) => {
+  const blockCache = new Map();
+
+  return Promise.all(
+    events.map(async (event) => {
+      if (!blockCache.has(event.blockNumber)) {
+        const block = await provider.getBlock(event.blockNumber);
+        blockCache.set(event.blockNumber, block?.timestamp || 0);
+      }
+
+      const timestamp = blockCache.get(event.blockNumber);
+
+      return {
+        ...event,
+        timestamp,
+        timestampLabel: timestamp ? toReadableTimestamp(timestamp) : ""
+      };
+    })
+  );
+};
+
 export const fetchAllEvents = async () => {
+  const provider = getProvider();
   const contract = await getContract();
   const [campaignCreated, donationReceived, withdrawalRequested, withdrawalApproved] = await Promise.all([
     contract.queryFilter(contract.filters.CampaignCreated()),
@@ -212,12 +254,44 @@ export const fetchAllEvents = async () => {
     contract.queryFilter(contract.filters.WithdrawalApproved())
   ]);
 
-  return [
+  const merged = [
     ...campaignCreated.map((log) => mapEvent("CampaignCreated", log)),
     ...donationReceived.map((log) => mapEvent("DonationReceived", log)),
     ...withdrawalRequested.map((log) => mapEvent("WithdrawalRequested", log)),
     ...withdrawalApproved.map((log) => mapEvent("WithdrawalApproved", log))
   ].sort((a, b) => b.blockNumber - a.blockNumber);
+
+  return enrichEventsWithBlockData(provider, merged);
+};
+
+export const fetchDonationEventsForWallet = async (walletAddress) => {
+  if (!walletAddress) return [];
+
+  const provider = getProvider();
+  const contract = await getContract();
+  const logs = await contract.queryFilter(contract.filters.DonationReceived());
+
+  const walletLower = walletAddress.toLowerCase();
+
+  const mapped = logs
+    .filter((log) => String(log.args?.donor || "").toLowerCase() === walletLower)
+    .map((log) => ({
+      eventType: "DonationReceived",
+      from: log.args?.donor || "",
+      campaignId: Number(log.args?.campaignId || 0),
+      amountWei: BigInt(log.args?.amount?.toString() || "0"),
+      amountEth: ethers.formatEther(log.args?.amount || 0n),
+      txHash: log.transactionHash,
+      blockNumber: log.blockNumber,
+      args: Object.fromEntries(
+        Object.entries(log.args || {})
+          .filter(([key]) => Number.isNaN(Number(key)))
+          .map(([key, value]) => [key, normalizeArgValue(value)])
+      )
+    }));
+
+  const enriched = await enrichEventsWithBlockData(provider, mapped);
+  return enriched.sort((a, b) => b.blockNumber - a.blockNumber);
 };
 
 export const uploadFileToPinata = async (file) => {
@@ -241,6 +315,16 @@ export const uploadFileToPinata = async (file) => {
 export const toShortAddress = (address) => {
   if (!address) return "";
   return `${address.slice(0, 6)}...${address.slice(-4)}`;
+};
+
+export const formatTimestamp = (timestamp) => {
+  if (!timestamp) return "-";
+  return toReadableTimestamp(timestamp);
+};
+
+export const formatWeiToEth = (weiValue) => {
+  if (weiValue === null || weiValue === undefined) return "0";
+  return ethers.formatEther(BigInt(weiValue.toString()));
 };
 
 export const getTxExplorerLink = (txHash) => {

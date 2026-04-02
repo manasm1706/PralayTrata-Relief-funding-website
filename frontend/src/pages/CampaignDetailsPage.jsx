@@ -12,7 +12,7 @@ import {
   uploadFileToPinata
 } from "../services/blockchain";
 
-function CampaignDetailsPage({ wallet, onTransaction }) {
+function CampaignDetailsPage({ wallet, role, isApproved, onTransaction }) {
   const { id } = useParams();
   const [campaign, setCampaign] = useState(null);
   const [donations, setDonations] = useState([]);
@@ -47,6 +47,11 @@ function CampaignDetailsPage({ wallet, onTransaction }) {
       return;
     }
 
+    if (role !== "DONOR") {
+      setError("Only Donor accounts can donate.");
+      return;
+    }
+
     try {
       const result = await donateToCampaign({ campaignId: id, amountEth });
       onTransaction(result.hash);
@@ -60,6 +65,11 @@ function CampaignDetailsPage({ wallet, onTransaction }) {
   const handleWithdrawalRequest = async ({ amountEth, file }) => {
     if (!wallet) {
       setError("Connect your wallet first.");
+      return;
+    }
+
+    if (role !== "ORGANIZATION" || !isApproved) {
+      setError("Only approved organizations can request withdrawals.");
       return;
     }
 
@@ -81,8 +91,9 @@ function CampaignDetailsPage({ wallet, onTransaction }) {
     }
   };
 
-  const isNgo =
-    wallet && campaign?.ngo && wallet.toLowerCase() === campaign.ngo.toLowerCase();
+  const isNgo = wallet && campaign?.ngo && wallet.toLowerCase() === campaign.ngo.toLowerCase();
+  const canDonate = role === "DONOR";
+  const canRequestWithdrawal = isNgo && role === "ORGANIZATION" && isApproved;
 
   if (loading) return <p>Loading campaign...</p>;
   if (!campaign) return <p>Campaign not found.</p>;
@@ -113,16 +124,22 @@ function CampaignDetailsPage({ wallet, onTransaction }) {
 
       {status ? <div className="alert success-alert">{status}</div> : null}
       {error ? <div className="alert error-alert">{error}</div> : null}
+      {!canDonate ? <div className="alert error-alert">Only donors can donate to campaigns.</div> : null}
+      {role === "ORGANIZATION" && !isApproved ? (
+        <div className="alert error-alert">Your organization is pending approval</div>
+      ) : null}
 
       <div className="split-grid">
-        <DonationForm onDonate={handleDonate} disabled={!campaign.isActive} />
+        <DonationForm onDonate={handleDonate} disabled={!campaign.isActive || !canDonate} />
 
-        {isNgo ? (
+        {canRequestWithdrawal ? (
           <WithdrawalRequestForm onSubmitRequest={handleWithdrawalRequest} />
         ) : (
           <div className="form-panel muted">
             <h4>Withdrawal Request</h4>
-            <p>Only the campaign NGO ({toShortAddress(campaign.ngo)}) can request withdrawals.</p>
+            <p>
+              Only the approved campaign NGO ({toShortAddress(campaign.ngo)}) can request withdrawals.
+            </p>
           </div>
         )}
       </div>

@@ -1,69 +1,128 @@
 import { useEffect, useMemo, useState } from "react";
-import { fetchAllEvents, toShortAddress } from "../services/blockchain";
+import {
+  fetchDonationEventsForWallet,
+  getTxExplorerLink,
+  toShortAddress
+} from "../services/blockchain";
 
 function DonorDashboardPage({ wallet }) {
-  const [events, setEvents] = useState([]);
+  const [donations, setDonations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  const load = async () => {
+    if (!wallet) {
+      setDonations([]);
+      setLoading(false);
+      return;
+    }
+
+    try {
+      setLoading(true);
+      const data = await fetchDonationEventsForWallet(wallet);
+      setDonations(data);
+      setError("");
+    } catch (err) {
+      setError(err.message || "Failed to load donor transactions");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
-    const load = async () => {
-      try {
-        setLoading(true);
-        const data = await fetchAllEvents();
-        setEvents(data);
-      } catch (err) {
-        setError(err.message || "Failed to load donor transactions");
-      } finally {
-        setLoading(false);
-      }
-    };
-
     load();
-  }, []);
+  }, [wallet]);
 
-  const myDonations = useMemo(() => {
-    if (!wallet) return [];
+  const totalDonationsEth = useMemo(
+    () =>
+      donations
+        .reduce((total, donation) => total + Number(donation.amountEth || 0), 0)
+        .toFixed(4),
+    [donations]
+  );
 
-    return events.filter(
-      (event) =>
-        event.type === "DonationReceived" &&
-        String(event.args?.donor || "").toLowerCase() === wallet.toLowerCase()
-    );
-  }, [events, wallet]);
+  const copyHash = async (hash) => {
+    try {
+      await navigator.clipboard.writeText(hash);
+    } catch {
+      // Clipboard support can fail on insecure contexts.
+    }
+  };
 
   return (
     <section className="page-panel">
-      <h2>Donor Dashboard</h2>
-      <p>Your wallet: {wallet ? toShortAddress(wallet) : "Not connected"}</p>
+      <div className="section-head">
+        <div>
+          <h2>Donor Dashboard</h2>
+          <p>Your wallet: {wallet ? toShortAddress(wallet) : "Not connected"}</p>
+        </div>
+        <button className="btn secondary" onClick={load}>
+          Refresh
+        </button>
+      </div>
+
+      <section className="stats-grid">
+        <article className="stat-card">
+          <h4>Total Donations</h4>
+          <p>{totalDonationsEth} ETH</p>
+        </article>
+        <article className="stat-card">
+          <h4>Transactions</h4>
+          <p>{donations.length}</p>
+        </article>
+      </section>
 
       {error ? <div className="alert error-alert">{error}</div> : null}
 
       {loading ? (
-        <p>Loading your donations...</p>
+        <div className="spinner" aria-label="Loading donations" />
       ) : (
         <section className="table-wrap">
           <table>
             <thead>
               <tr>
                 <th>Campaign ID</th>
-                <th>Amount (Wei)</th>
+                <th>Amount (ETH)</th>
+                <th>Timestamp</th>
                 <th>Tx Hash</th>
+                  <th>Copy</th>
               </tr>
             </thead>
             <tbody>
-              {myDonations.length === 0 ? (
+              {donations.length === 0 ? (
                 <tr>
-                  <td colSpan="3">No donations found for your wallet.</td>
+                  <td colSpan="5">No donations found for your wallet</td>
                 </tr>
               ) : (
-                myDonations.map((donation, index) => (
+                donations.map((donation, index) => {
+                  const txLink = getTxExplorerLink(donation.txHash);
+
+                  return (
                   <tr key={`${donation.txHash}-${index}`}>
-                    <td>{String(donation.args?.campaignId ?? "")}</td>
-                    <td>{String(donation.args?.amount ?? "")}</td>
-                    <td>{donation.txHash}</td>
+                    <td>{donation.campaignId}</td>
+                    <td>{Number(donation.amountEth).toFixed(4)}</td>
+                    <td>{donation.timestampLabel || "-"}</td>
+                    <td>
+                      {txLink ? (
+                        <a href={txLink} target="_blank" rel="noreferrer" title="View on blockchain">
+                          {toShortAddress(donation.txHash)}
+                        </a>
+                      ) : (
+                        toShortAddress(donation.txHash)
+                      )}
+                    </td>
+                    <td>
+                      <button
+                        className="btn secondary"
+                        title="Copy transaction hash"
+                        onClick={() => copyHash(donation.txHash)}
+                      >
+                        Copy
+                      </button>
+                    </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>
