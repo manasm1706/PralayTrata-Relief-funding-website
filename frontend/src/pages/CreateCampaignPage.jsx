@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { createCampaign } from "../services/blockchain";
 
-function CreateCampaignPage({ wallet, onTransaction }) {
+function CreateCampaignPage({ wallet, role, isApproved, onTransaction }) {
   const navigate = useNavigate();
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -16,6 +16,11 @@ function CreateCampaignPage({ wallet, onTransaction }) {
 
     if (!wallet) {
       setError("Connect your wallet first.");
+      return;
+    }
+
+    if (role !== "ORGANIZATION" || !isApproved) {
+      setError("Your organization is pending admin approval");
       return;
     }
 
@@ -46,6 +51,9 @@ function CreateCampaignPage({ wallet, onTransaction }) {
 
       {status ? <div className="alert success-alert">{status}</div> : null}
       {error ? <div className="alert error-alert">{error}</div> : null}
+      {!isApproved ? (
+        <div className="alert error-alert">Your organization is pending admin approval</div>
+      ) : null}
 
       <form className="form-panel" onSubmit={submit}>
         <label>
@@ -72,7 +80,7 @@ function CreateCampaignPage({ wallet, onTransaction }) {
             required
           />
         </label>
-        <button className="btn" type="submit" disabled={loading}>
+        <button className="btn" type="submit" disabled={loading || !isApproved}>
           {loading ? "Creating..." : "Create Campaign"}
         </button>
       </form>

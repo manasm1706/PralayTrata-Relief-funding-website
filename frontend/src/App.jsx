@@ -52,7 +52,12 @@ function App() {
             path="/create-campaign"
             element={
               <ProtectedRoute allowedRoles={["ORGANIZATION"]} requireApproved>
-                <CreateCampaignPage wallet={wallet} onTransaction={setLastTxHash} />
+                <CreateCampaignPage
+                  wallet={wallet}
+                  role={role}
+                  isApproved={isApproved}
+                  onTransaction={setLastTxHash}
+                />
               </ProtectedRoute>
             }
           />

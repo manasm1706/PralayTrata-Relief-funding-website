@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.19;
 
+import "./OrganizationRegistry.sol";
+
 contract PralayTrata {
     struct Campaign {
         uint256 id;
@@ -27,6 +29,7 @@ contract PralayTrata {
     }
 
     address public immutable admin;
+    OrganizationRegistry public registry;
     uint256 public campaignCount;
     uint256 public withdrawalRequestCount;
 
@@ -75,8 +78,11 @@ contract PralayTrata {
         _;
     }
 
-    constructor() {
+    constructor(address registryAddress) {
+        require(registryAddress != address(0), "Invalid registry address");
+
         admin = msg.sender;
+        registry = OrganizationRegistry(registryAddress);
     }
 
     function createCampaign(
@@ -87,6 +93,7 @@ contract PralayTrata {
         require(bytes(title).length > 0, "Title is required");
         require(bytes(description).length > 0, "Description is required");
         require(targetAmount > 0, "Target amount must be greater than zero");
+        require(registry.isApproved(msg.sender), "Not an approved organization");
 
         campaignCount += 1;
 

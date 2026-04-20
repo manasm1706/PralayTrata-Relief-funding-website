@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import {
+  checkOrganizationApproval,
   connectWallet,
   getAdminAddress,
   getCurrentWallet
@@ -39,6 +40,7 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
   const [error, setError] = useState("");
+  const [onChainOrgApproved, setOnChainOrgApproved] = useState(false);
 
   useEffect(() => {
     writeUsers(users);
@@ -84,15 +86,35 @@ export function AuthProvider({ children }) {
   const isAdmin = Boolean(normalizedWallet) && normalizedWallet === normalizedAdmin;
   const profile = users[normalizedWallet] || null;
 
+  useEffect(() => {
+    const syncApproval = async () => {
+      if (!wallet || isAdmin || profile?.role !== ROLES.ORGANIZATION) {
+        setOnChainOrgApproved(false);
+        return;
+      }
+
+      try {
+        const approved = await checkOrganizationApproval(wallet);
+        setOnChainOrgApproved(Boolean(approved));
+      } catch {
+        setOnChainOrgApproved(false);
+      }
+    };
+
+    syncApproval();
+  }, [wallet, isAdmin, profile?.role]);
+
   const role = isAdmin ? ROLES.ADMIN : profile?.role || "";
   const isApproved = isAdmin || role !== ROLES.ORGANIZATION
     ? true
-    : Boolean(profile?.isApproved);
+    : Boolean(onChainOrgApproved);
 
   const approvalStatus = isAdmin
     ? "APPROVED"
     : role === ROLES.ORGANIZATION
-      ? profile?.approvalStatus || "PENDING"
+      ? isApproved
+        ? "APPROVED"
+        : profile?.approvalStatus || "PENDING"
       : "APPROVED";
 
   const connect = async () => {
@@ -122,10 +144,24 @@ export function AuthProvider({ children }) {
       [normalizedWallet]: {
         walletAddress: wallet,
         role: selectedRole,
-        isApproved: selectedRole === ROLES.DONOR,
+        isApproved: false,
         approvalStatus: selectedRole === ROLES.DONOR ? "APPROVED" : "PENDING"
       }
     }));
+  };
+
+  const refreshOrganizationApproval = async (walletAddress) => {
+    if (!walletAddress) return false;
+
+    try {
+      const approved = await checkOrganizationApproval(walletAddress);
+      if (normalizeAddress(walletAddress) === normalizedWallet) {
+        setOnChainOrgApproved(Boolean(approved));
+      }
+      return Boolean(approved);
+    } catch {
+      return false;
+    }
   };
 
   const approveOrganization = (walletAddress) => {
@@ -187,6 +223,7 @@ export function AuthProvider({ children }) {
     setError,
     connect,
     selectRole,
+    refreshOrganizationApproval,
     approveOrganization,
     rejectOrganization,
     ROLES

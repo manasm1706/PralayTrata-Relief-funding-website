@@ -2,16 +2,23 @@ import { useEffect, useMemo, useState } from "react";
 import TransactionLog from "./TransactionLog";
 import {
   approveCampaignWithdrawal,
+  approveOrganization as approveOrganizationOnChain,
   fetchAllEvents,
   fetchCampaigns,
   fetchWithdrawalRequests,
   getIpfsGatewayLink,
+  rejectOrganization as rejectOrganizationOnChain,
   toShortAddress
 } from "../services/blockchain";
 import { useAuth } from "../context/AuthContext";
 
 function AdminPanel({ onTransaction }) {
-  const { pendingOrganizations, approveOrganization, rejectOrganization } = useAuth();
+  const {
+    pendingOrganizations,
+    approveOrganization,
+    rejectOrganization,
+    refreshOrganizationApproval
+  } = useAuth();
   const [requests, setRequests] = useState([]);
   const [campaignMap, setCampaignMap] = useState({});
   const [events, setEvents] = useState([]);
@@ -62,6 +69,28 @@ function AdminPanel({ onTransaction }) {
     }
   };
 
+  const approveOrg = async (walletAddress) => {
+    try {
+      const result = await approveOrganizationOnChain(walletAddress);
+      onTransaction(result.hash);
+      approveOrganization(walletAddress);
+      await refreshOrganizationApproval(walletAddress);
+    } catch (err) {
+      setError(err.message || "Failed to approve organization");
+    }
+  };
+
+  const rejectOrg = async (walletAddress) => {
+    try {
+      const result = await rejectOrganizationOnChain(walletAddress);
+      onTransaction(result.hash);
+      rejectOrganization(walletAddress);
+      await refreshOrganizationApproval(walletAddress);
+    } catch (err) {
+      setError(err.message || "Failed to reject organization");
+    }
+  };
+
   return (
     <section className="page-panel">
       <div className="section-head">
@@ -72,7 +101,7 @@ function AdminPanel({ onTransaction }) {
       {error ? <div className="alert error-alert">{error}</div> : null}
 
       <section className="table-wrap">
-        <h3>Pending Organizations</h3>
+        <h3>Organization Approval Requests</h3>
         <table>
           <thead>
             <tr>
@@ -94,10 +123,10 @@ function AdminPanel({ onTransaction }) {
                   <td>{org.role}</td>
                   <td>{org.approvalStatus}</td>
                   <td className="action-group">
-                    <button className="btn" onClick={() => approveOrganization(org.walletAddress)}>
+                    <button className="btn" onClick={() => approveOrg(org.walletAddress)}>
                       Approve
                     </button>
-                    <button className="btn warning" onClick={() => rejectOrganization(org.walletAddress)}>
+                    <button className="btn warning" onClick={() => rejectOrg(org.walletAddress)}>
                       Reject
                     </button>
                   </td>

@@ -22,3 +22,7 @@ npm run dev
 
 - Ensure MetaMask is connected to the same Ganache network as contract deployment.
 - If contract ABI changes, update `src/contracts/PralayTrataABI.js`.
+- Set both contract addresses in `.env`:
+	- `VITE_CONTRACT_ADDRESS` for `PralayTrata`
+	- `VITE_REGISTRY_ADDRESS` for `OrganizationRegistry`
+- Organization approvals are executed on-chain through `OrganizationRegistry`.

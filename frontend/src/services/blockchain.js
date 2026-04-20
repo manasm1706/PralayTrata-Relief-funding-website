@@ -1,14 +1,22 @@
 import axios from "axios";
 import { ethers } from "ethers";
 import { PRALAYTRATA_ABI } from "../contracts/PralayTrataABI";
+import { ORGANIZATION_REGISTRY_ABI } from "../contracts/OrganizationRegistryABI";
 
 const CONTRACT_ADDRESS = import.meta.env.VITE_CONTRACT_ADDRESS;
+const REGISTRY_ADDRESS = import.meta.env.VITE_REGISTRY_ADDRESS;
 const PINATA_JWT = import.meta.env.VITE_PINATA_JWT;
 const CHAIN_ID = import.meta.env.VITE_CHAIN_ID ? Number(import.meta.env.VITE_CHAIN_ID) : null;
 
 const assertConfigured = () => {
   if (!CONTRACT_ADDRESS) {
     throw new Error("VITE_CONTRACT_ADDRESS is not configured in frontend/.env");
+  }
+};
+
+const assertRegistryConfigured = () => {
+  if (!REGISTRY_ADDRESS) {
+    throw new Error("VITE_REGISTRY_ADDRESS is not configured in frontend/.env");
   }
 };
 
@@ -86,6 +94,18 @@ const getContract = async (withSigner = false) => {
   return new ethers.Contract(CONTRACT_ADDRESS, PRALAYTRATA_ABI, provider);
 };
 
+const getRegistryContract = async (withSigner = false) => {
+  assertRegistryConfigured();
+  const provider = getProvider();
+
+  if (withSigner) {
+    const signer = await provider.getSigner();
+    return new ethers.Contract(REGISTRY_ADDRESS, ORGANIZATION_REGISTRY_ABI, signer);
+  }
+
+  return new ethers.Contract(REGISTRY_ADDRESS, ORGANIZATION_REGISTRY_ABI, provider);
+};
+
 export const connectWallet = async () => {
   const ethereum = getEthereum();
   const provider = getProvider();
@@ -110,6 +130,34 @@ export const getCurrentWallet = async () => {
 export const getAdminAddress = async () => {
   const contract = await getContract();
   return contract.admin();
+};
+
+export const checkOrganizationApproval = async (orgAddress) => {
+  if (!orgAddress) return false;
+  const registry = await getRegistryContract();
+  return registry.isApproved(orgAddress);
+};
+
+export const approveOrganization = async (orgAddress) => {
+  const registry = await getRegistryContract(true);
+  const tx = await registry.approveOrganization(orgAddress);
+  const receipt = await tx.wait();
+
+  return {
+    hash: tx.hash,
+    blockNumber: receipt.blockNumber
+  };
+};
+
+export const rejectOrganization = async (orgAddress) => {
+  const registry = await getRegistryContract(true);
+  const tx = await registry.rejectOrganization(orgAddress);
+  const receipt = await tx.wait();
+
+  return {
+    hash: tx.hash,
+    blockNumber: receipt.blockNumber
+  };
 };
 
 export const fetchCampaigns = async () => {
